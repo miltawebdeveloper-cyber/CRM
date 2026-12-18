@@ -71,6 +71,9 @@ function renderAnalytics(
   { onDrill, before, isManager = true }: { onDrill?: (o: string) => void; before?: { key: unknown; stats: CallsMadeStats }; isManager?: boolean } = {},
 ) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  // Who is signed in decides whether the export button is drawn (export-access).
+  qc.setQueryDefaults(['me'], { staleTime: Infinity });
+  qc.setQueryData(['me'], { id: 'u1', role: isManager ? 'team_leader' : 'employee' });
   qc.setQueryData(['calls-made', 'stats', {}], stats);
   if (before) qc.setQueryData(['calls-made', 'stats', before.key], before.stats);
   qc.setQueryData(['lead-book', ''], { assigned: 10, contacted: 4, balance: 6, closed: 2 });
@@ -265,6 +268,11 @@ describe('CallsAnalytics — ranges, drill-down and export', () => {
       ['', 'Calls with no outcome', 5, ''],
       ['', 'All calls', 25, ''],
     ]);
+  });
+
+  it('offers an employee no export', () => {
+    renderAnalytics(STATS, { isManager: false });
+    expect(screen.queryByRole('button', { name: 'Export breakdown CSV' })).toBeNull();
   });
 
   it('says once that a range has no calls, instead of a page of zeroes', () => {

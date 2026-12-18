@@ -12,6 +12,7 @@ import { api } from '@/lib/api';
 import { DateFilter } from '@/components/filter-controls';
 import { EMPTY_DATE_FILTER, type DateFilterValue } from '@/lib/date-filters';
 import { toast } from '@/lib/toast';
+import { allowDownload, useCanExport } from '@/lib/export-access';
 import { formatDateTime } from '@/lib/display-settings';
 import { dayInLeadZone, leadOrViewer } from '@/lib/timezone';
 
@@ -66,6 +67,8 @@ export function CallRecordings({ leadId }: { leadId?: string }) {
   // Who's viewing — an admin kicks a one-time backfill so existing recordings
   // fill in their AI summaries; everyone else just reads what's there.
   const { data: me } = useQuery({ queryKey: ['me'], queryFn: async () => (await api.get('/auth/me')).data, retry: false });
+  // Everyone may play their recordings; only managers get Download (see export-access).
+  const exportAllowed = useCanExport();
   const backfilled = useRef(false);
   useEffect(() => {
     if (me?.role === 'admin' && !backfilled.current) {
@@ -132,6 +135,8 @@ export function CallRecordings({ leadId }: { leadId?: string }) {
   }
 
   async function download(recordingId: string, name: string, mimeType: string | null) {
+    // The API refuses an employee's download too; this saves the round trip.
+    if (!allowDownload()) return;
     try {
       const url = await communicationsApi.recordingAudioUrl(recordingId, true);
       const a = document.createElement('a');
@@ -234,7 +239,7 @@ export function CallRecordings({ leadId }: { leadId?: string }) {
               pos={pos}
               dur={dur}
               onToggle={toggle}
-              onDownload={download}
+              onDownload={exportAllowed ? download : undefined}
               onOpenInsight={(tab) => setInsight({ call: c, tab })}
             />
           ))
@@ -252,7 +257,7 @@ export function CallRecordings({ leadId }: { leadId?: string }) {
           pos={pos}
           dur={dur}
           onToggle={toggle}
-          onDownload={download}
+          onDownload={exportAllowed ? download : undefined}
         />
       )}
     </div>
@@ -280,7 +285,8 @@ function RecordingRow({
   pos: number;
   dur: number;
   onToggle: (id: string) => void;
-  onDownload: (id: string, name: string, mimeType: string | null) => void;
+  /** Omitted for a role that may not download (see export-access): no Download button is drawn. */
+  onDownload?: (id: string, name: string, mimeType: string | null) => void;
   onOpenInsight: (tab: InsightTab) => void;
 }) {
   const when = new Date(call.at);
@@ -362,7 +368,8 @@ function SegmentControls({
   pos: number;
   dur: number;
   onToggle: (id: string) => void;
-  onDownload: (id: string, name: string, mimeType: string | null) => void;
+  /** Omitted for a role that may not download (see export-access): no Download button is drawn. */
+  onDownload?: (id: string, name: string, mimeType: string | null) => void;
 }) {
   const when = new Date(call.at);
   return (
@@ -395,14 +402,16 @@ function SegmentControls({
               {isPlaying ? `${clock(pos)} / ${clock(segDur)}` : clock(r.durationSecs ?? 0)}
             </span>
 
-            <button
-              onClick={() => onDownload(r.id, `${call.customerName}_${call.leadId ? dayInLeadZone(when, call.timezone) : when.toISOString().slice(0, 10)}`, r.mimeType)}
-              aria-label="Download recording"
-              title="Download"
-              className="grid h-7 w-7 shrink-0 place-items-center rounded-md border hover:bg-background"
-            >
-              <Download className="h-3.5 w-3.5" />
-            </button>
+            {onDownload && (
+              <button
+                onClick={() => onDownload(r.id, `${call.customerName}_${call.leadId ? dayInLeadZone(when, call.timezone) : when.toISOString().slice(0, 10)}`, r.mimeType)}
+                aria-label="Download recording"
+                title="Download"
+                className="grid h-7 w-7 shrink-0 place-items-center rounded-md border hover:bg-background"
+              >
+                <Download className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
         );
       })}
@@ -453,7 +462,8 @@ function InsightModal({
   pos: number;
   dur: number;
   onToggle: (id: string) => void;
-  onDownload: (id: string, name: string, mimeType: string | null) => void;
+  /** Omitted for a role that may not download (see export-access): no Download button is drawn. */
+  onDownload?: (id: string, name: string, mimeType: string | null) => void;
 }) {
   const [tab, setTab] = useState<InsightTab>(initialTab);
   const when = new Date(call.at);

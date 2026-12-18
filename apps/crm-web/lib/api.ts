@@ -30,17 +30,33 @@ function decodeBase64Url(segment: string): string {
   return globalThis.atob(padded);
 }
 
-/** The account a JWT belongs to, or null when it can't be read. */
-export function subjectOf(token: string | null | undefined): string | null {
+/** A JWT's payload, or null when it can't be read. Not verified — the API does that. */
+function claimsOf(token: string | null | undefined): Record<string, unknown> | null {
   if (!token) return null;
   try {
     const body = token.split('.')[1] ?? '';
     if (!body) return null;
     const payload = JSON.parse(decodeBase64Url(body));
-    return payload.sub ?? payload.email ?? null;
+    return payload && typeof payload === 'object' ? payload : null;
   } catch {
     return null;
   }
+}
+
+/** The account a JWT belongs to, or null when it can't be read. */
+export function subjectOf(token: string | null | undefined): string | null {
+  const payload = claimsOf(token);
+  return (payload?.sub as string | undefined) ?? (payload?.email as string | undefined) ?? null;
+}
+
+/**
+ * The role a JWT was issued for, or null when it can't be read. For decisions
+ * the browser makes on its own (see export-access); the API reads the role from
+ * the database on every request and never trusts this claim.
+ */
+export function roleOf(token: string | null | undefined): string | null {
+  const role = claimsOf(token)?.role;
+  return typeof role === 'string' ? role : null;
 }
 
 /**

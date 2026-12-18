@@ -1,6 +1,7 @@
 import { describe, expect, it, jest } from '@jest/globals';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { LeadsService } from './leads.service.js';
+import { ForbiddenException } from '@nestjs/common';
+import { LeadsService, RESTRICTED_PAGE_SIZE } from './leads.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { LeadIdService } from './lead-id.service.js';
 
@@ -933,5 +934,51 @@ describe('LeadsService — the Employee filter for managers', () => {
 
     const forRep = await harness().service.filterOptions({ closed: false } as never, { id: 'emp-1', role: 'employee' } as never);
     expect(forRep.owners).toEqual([]);
+  });
+});
+
+/**
+ * An employee's export buttons are gone, but the export only ever read this
+ * list. So the list itself refuses an employee the whole-book reads and trims
+ * their pages, while a manager's reads are untouched.
+ */
+describe('LeadsService.findAll — bulk reads are for managers', () => {
+  function harness() {
+    const findMany = jest.fn(async (_a: unknown) => []);
+    const count = jest.fn(async (_a: unknown) => 0);
+    const prisma = {
+      lead: { findMany, count },
+      $transaction: jest.fn(async (ops: unknown[]) => Promise.all(ops as Promise<unknown>[])),
+    } as unknown as PrismaService;
+    return { service: new LeadsService(prisma, {} as NotificationsService, {} as LeadIdService), findMany };
+  }
+  const takeOf = (findMany: ReturnType<typeof jest.fn>) => (findMany.mock.calls[0][0] as { take: number }).take;
+  const employee = { id: 'emp-1', role: 'employee' } as never;
+  const leader = { id: 'tl-1', role: 'team_leader' } as never;
+
+  it.each([{ selection: true }, { idsOnly: true }])('refuses an employee %p, before touching the database', async (bulk) => {
+    const { service, findMany } = harness();
+    await expect(service.findAll({ closed: false, ...bulk } as never, employee)).rejects.toThrow(ForbiddenException);
+    expect(findMany).not.toHaveBeenCalled();
+  });
+
+  it("trims an employee's 5,000-lead request to one page", async () => {
+    const { service, findMany } = harness();
+    const res = await service.findAll({ closed: false, page: 1, limit: 5000 } as never, employee);
+    expect(takeOf(findMany)).toBe(RESTRICTED_PAGE_SIZE);
+    expect(res.pageSize).toBe(RESTRICTED_PAGE_SIZE);
+  });
+
+  it("leaves the employee grid's own 50-lead pages alone", async () => {
+    const { service, findMany } = harness();
+    await service.findAll({ closed: false, page: 3, pageSize: 50 } as never, employee);
+    expect(takeOf(findMany)).toBe(50);
+  });
+
+  it('still lets a team leader read 5,000 at a time and select all', async () => {
+    const { service, findMany } = harness();
+    await service.findAll({ closed: false, page: 1, limit: 5000 } as never, leader);
+    expect(takeOf(findMany)).toBe(5000);
+    await expect(service.findAll({ closed: false, selection: true } as never, leader)).resolves.toMatchObject({ rows: [] });
   });
 });

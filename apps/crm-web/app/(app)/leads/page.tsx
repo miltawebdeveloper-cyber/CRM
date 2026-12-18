@@ -418,13 +418,15 @@ export default function LeadsPage() {
         // Excel-style viewport: header pinned, horizontal scrollbar always on
         // screen. Lead Management has the most columns, so it needs it most.
         fillViewport
-        selectable
+        // Selection is for managers only. An employee has no bulk action to
+        // apply it to, and "select all" reads their whole book into the browser.
+        selectable={canManage}
         // Drag across rows to select a run of leads, then assign them in one go —
         // far quicker than ticking hundreds of boxes after a bulk import.
-        dragSelect
+        dragSelect={canManage}
         // The header box selects every lead matching the filters, not just the
         // pages scrolled into view — see DataTable's `selectAllMatching`.
-        selectAllMatching={{ total, noun: 'leads', resetKey: JSON.stringify(listQuery), load: () => leadsApi.selection(listQuery) }}
+        selectAllMatching={canManage ? { total, noun: 'leads', resetKey: JSON.stringify(listQuery), load: () => leadsApi.selection(listQuery) } : undefined}
         endRef={sentinelRef}
         sort={sort}
         onSortChange={setSort}

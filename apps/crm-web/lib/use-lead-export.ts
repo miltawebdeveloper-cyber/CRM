@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { leadsApi, type Lead, type LeadListQuery, type LeadPage } from './leads';
 import { EXPORT_HEADERS, exportRows } from './lead-export';
 import { downloadCsv, downloadXlsx } from './export';
+import { allowDownload } from './export-access';
 import { pushToast } from './toast';
 
 /**
@@ -73,6 +74,9 @@ export function useLeadExport(query: LeadListQuery, fileBase: string) {
   const run = useCallback(
     async (kind: 'csv' | 'xlsx') => {
       if (abortRef.current) return;
+      // Before reading a single chunk: the file helpers would refuse anyway, but
+      // only after the whole book had been pulled into the browser.
+      if (!allowDownload()) return;
       const ctrl = new AbortController();
       abortRef.current = ctrl;
       setProgress({ done: 0, total: 0 });

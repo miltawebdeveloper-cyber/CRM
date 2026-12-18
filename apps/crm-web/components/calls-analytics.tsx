@@ -12,6 +12,7 @@ import { IconAction } from '@/components/icon-action';
 import { kpiDelta, type KpiDelta } from '@/lib/kpi-delta';
 import { previousRange } from '@/lib/previous-range';
 import { downloadCsv } from '@/lib/export';
+import { useCanExport } from '@/lib/export-access';
 import { EMPTY_DATE_FILTER, type DateFilterValue } from '@/lib/date-filters';
 import { businessTodayLocal } from '@/lib/business-day';
 import { QUICK_RANGES, activeQuickRange, quickRange, type QuickRange } from '@/lib/quick-ranges';
@@ -317,6 +318,7 @@ function TargetEditor({ userId, onDone }: { userId: string; onDone: () => void }
  */
 export function CallsAnalytics({ isManager, onDrill }: { isManager: boolean; onDrill?: (outcome: string) => void }) {
   const filters = useCallFilters(isManager);
+  const exportAllowed = useCanExport();
   const { params, dateFilter, setDateFilter, userId } = filters;
   const [editTarget, setEditTarget] = useState(false);
 
@@ -464,7 +466,8 @@ export function CallsAnalytics({ isManager, onDrill }: { isManager: boolean; onD
       <CallFilterBar filters={filters}>
         <QuickRangeChips value={dateFilter} onChange={setDateFilter} />
         <div className="ml-auto">
-          <IconAction icon={Download} label="Export breakdown CSV" align="end" onClick={exportBreakdown} disabled={!stats || stats.total === 0} />
+          {/* Managers only — see export-access. */}
+          {exportAllowed && <IconAction icon={Download} label="Export breakdown CSV" align="end" onClick={exportBreakdown} disabled={!stats || stats.total === 0} />}
         </div>
       </CallFilterBar>
 

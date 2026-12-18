@@ -9,6 +9,7 @@ import { QuoSyncService } from './quo-sync.service.js';
 import { CallInsightsService } from './call-insights.service.js';
 import { CurrentUser, AuthUser } from '../../common/decorators/current-user.decorator.js';
 import { Roles } from '../../common/decorators/roles.decorator.js';
+import { assertCanDownload } from '../../common/export-access.js';
 import { SendSmsDto, CallByPhoneDto, HistoryQueryDto, CallResponseDto, CallingModeDto } from './dto/communications.dto.js';
 
 /** PERM: recordings/transcripts/AI summaries are admin + team-leader only. */
@@ -146,7 +147,12 @@ export class CommunicationsController {
 
   /**
    * Stream a recording's audio. Proxied (rather than exposing the provider URL)
-   * so the manager-only rule is enforced here on every play/download.
+   * so the ownership rule is enforced here on every play/download.
+   *
+   * An employee may play their own calls but not download them: `download=1`
+   * is refused before any audio is fetched (see common/export-access). Playing
+   * still sends the audio to the browser, so this stops the easy route of
+   * saving a file, not a determined capture of the sound.
    */
   @Get('recordings/:id/audio')
   async recordingAudio(
@@ -155,6 +161,7 @@ export class CommunicationsController {
     @CurrentUser() user: AuthUser,
     @Res() res: Response,
   ) {
+    if (download === '1') assertCanDownload(user.role);
     const audio = await this.history.recordingAudio(id, { id: user.id, role: user.role });
     res.setHeader('Content-Type', audio.mimeType);
     res.setHeader('Content-Length', audio.body.length);

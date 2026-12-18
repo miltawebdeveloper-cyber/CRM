@@ -74,7 +74,12 @@ export const NAV: NavGroup[] = [
       // column and filter preferences saved under that key. `titleForPath`
       // reads this entry, so the topbar heading follows automatically.
       { label: 'Onboarding Leads', href: '/closed-leads', icon: CircleCheckBig, sub: 'Won leads moving into onboarding' },
-      { label: 'Sales Pipeline', href: '/pipeline', icon: GitBranch, sub: 'Deals by stage', hidden: true },
+      // Managers only. The board reads up to 1,000 leads in one request, and the
+      // API now gives an employee at most 100 a request (see the API's
+      // LeadsService.findAll) — so for them it would show part of their book as
+      // if it were all of it. It is out of the menu; employees work their book
+      // in Lead Management.
+      { label: 'Sales Pipeline', href: '/pipeline', icon: GitBranch, sub: 'Deals by stage', roles: MANAGERS, hidden: true },
       // Open to every role. A rep's own callbacks and follow-ups are the work
       // they are measured on, and the list of them was the one view of it they
       // could not open — they had to reconstruct the day from the queue. The API

@@ -7,6 +7,7 @@ import { callsApi, outcomesApi, formatDuration, type CallRecord } from '@/lib/cr
 import { OutcomePill } from '@/components/outcome-pill';
 import { DataTable, useColumnPrefs, type ColumnDef } from '@/components/data-table';
 import { downloadCsv, downloadXlsx } from '@/lib/export';
+import { useCanExport } from '@/lib/export-access';
 import { Avatar } from '@/components/page-head';
 import { KpiCard } from '@/components/dashboard/kpi-card';
 import { CAT, DirectionPill, useCallFilters } from '@/components/calls-shared';
@@ -38,6 +39,7 @@ const LEAD_STATUS_OPTS = [
  */
 export function CallsMade({ isManager, initialOutcome }: { isManager: boolean; initialOutcome?: string }) {
   const filters = useCallFilters(isManager);
+  const exportAllowed = useCanExport();
   const { params: scope, dateFilter, setDateFilter, userId, setUserId, userOpts } = filters;
   // With dialling off no call rows are written at all, which is the single
   // likeliest reason this view is empty — see the notice below.
@@ -504,7 +506,8 @@ export function CallsMade({ isManager, initialOutcome }: { isManager: boolean; i
         prefs={prefs}
         selectable={false}
         fillViewport
-        toolbar={
+        // Managers only — see export-access.
+        toolbar={exportAllowed ? (
           <>
             <button
               onClick={() => downloadCsv(exportName, EXPORT_HEADERS, exportRows())}
@@ -521,7 +524,7 @@ export function CallsMade({ isManager, initialOutcome }: { isManager: boolean; i
               <Upload className="h-3.5 w-3.5 text-muted-foreground" /> Export Excel
             </button>
           </>
-        }
+        ) : undefined}
       />
     </div>
   );

@@ -3,6 +3,7 @@
 import { FileDown, FileSpreadsheet, Loader2, X } from 'lucide-react';
 import type { LeadListQuery } from '@/lib/leads';
 import { useLeadExport } from '@/lib/use-lead-export';
+import { useCanExport } from '@/lib/export-access';
 import { IconAction } from '@/components/icon-action';
 
 /**
@@ -14,9 +15,14 @@ import { IconAction } from '@/components/icon-action';
  * beside them said which was which. A running export needs words, though, so
  * while one runs the icons give way to a small status with the count and a
  * cancel — a large book takes a while to read.
+ *
+ * Renders nothing for a role that may not export (see export-access).
  */
 export function LeadExportButtons({ query, fileBase, disabled }: { query: LeadListQuery; fileBase: string; disabled?: boolean }) {
   const { run, cancel, progress, exporting } = useLeadExport(query, fileBase);
+  const allowed = useCanExport();
+
+  if (!allowed) return null;
 
   if (exporting) {
     const counted = progress && progress.total > 0

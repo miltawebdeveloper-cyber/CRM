@@ -23,6 +23,7 @@ import { DateFilter } from '@/components/filter-controls';
 import { EMPTY_DATE_FILTER, type DateFilterValue } from '@/lib/date-filters';
 import { businessDate } from '@/lib/business-day';
 import { downloadCsv } from '@/lib/export';
+import { useCanExport } from '@/lib/export-access';
 import { api } from '@/lib/api';
 import { dashboardLinks } from '@/lib/dashboard-links';
 import { usePersistedState } from '@/lib/use-persisted-state';
@@ -241,6 +242,7 @@ export default function DashboardPage() {
   // Where each card and list opens — see lib/dashboard-links. The role decides
   // which pages may be linked; the date range travels with lead-list links.
   const { data: me } = useQuery({ queryKey: ['me'], queryFn: async () => (await api.get('/auth/me')).data, retry: false });
+  const exportAllowed = useCanExport();
   const links = useMemo(() => dashboardLinks({ role: me?.role, dateFilter, today: todayIso }), [me?.role, dateFilter, todayIso]);
   // The less-used cards fold into "More metrics", remembered per browser.
   const [moreOpen, setMoreOpen] = usePersistedState('dashboard:more-metrics', false);
@@ -338,46 +340,49 @@ export default function DashboardPage() {
           <button onClick={refreshNow} aria-label="Refresh" className="grid h-9 w-9 place-items-center rounded-md border bg-card text-muted-foreground hover:text-foreground">
             <RefreshCw className={`h-4 w-4 ${summaryQ.isFetching ? 'animate-spin' : ''}`} />
           </button>
-          <button
-            // Exports exactly what the cards show, under the same labels and the
-            // same scope, so a spreadsheet handed on can't imply org-wide figures
-            // when it holds one employee's.
-            onClick={() => downloadCsv(`dashboard-${mine ? 'my' : 'organization'}-snapshot`, ['Metric', 'Value'], [
-              ['Scope', mine ? 'My data only' : 'All employees'],
-              [card('Total Leads'), s?.totalLeads ?? 0],
-              ...(mine ? [] : [['Unassigned Leads', s?.unassignedLeads ?? 0] as [string, number]]),
-              [card('Assigned Leads'), s?.assignedLeads ?? 0],
-              [card('Contacted Leads'), s?.contactedLeads ?? 0],
-              [card('Balance Leads'), s?.balanceLeads ?? 0],
-              ['Progress (Contacted / Assigned)', `${s?.progressPct ?? 0}%`],
-              [card('Follow-up Leads'), s?.followUpLeads ?? 0],
-              [card('Converted Leads'), s?.convertedLeads ?? 0],
-              // Named to match the sidebar and the module it links to. The
-              // underlying metric is unchanged — still leads with status
-              // `closed`; only what we call them moved on.
-              [card('Onboarding Leads'), s?.closedLeads ?? 0],
-              ...(mine ? [] : [['Avg Leads / Employee', s?.avgLeadsPerEmployee ?? 0] as [string, number]]),
-              [mine ? 'My Total Calls' : 'Total Calls Made', s?.totalCalls ?? 0],
-              [card('Connected Calls'), s?.connectedCalls ?? 0],
-              [card('Missed Calls'), s?.missedCalls ?? 0],
-              [card('Scheduled Calls'), s?.scheduledCalls ?? 0],
-              [card('Callback Calls'), s?.callbackCalls ?? 0],
-              ['Conversion Rate', `${s?.conversionPct ?? 0}%`],
-              ['Planned Leads', s?.plannedLeads ?? 0],
-              ['Progress to Target', `${s?.targetProgressPct ?? 0}%`],
-              ['Open Tasks', openTasks.length],
-              ['Upcoming Follow-Ups', followups.length],
-              // "Leads Added Today" used to be exported here from the widget's
-              // rows. That query asks for `pageSize: WIDGET_ROWS`, so the figure
-              // could never exceed 10 — a spreadsheet reporting 10 on a day that
-              // added two hundred. A capped list is fine to look at and not fine
-              // to count, and there is no card behind this one to take the real
-              // total from.
-            ])}
-            className="inline-flex items-center gap-2 rounded-md border bg-card px-[15px] py-[9px] text-[12.5px] font-semibold hover:bg-muted"
-          >
-            <Upload className="h-4 w-4" /> Export
-          </button>
+          {/* Managers only — see export-access. */}
+          {exportAllowed && (
+            <button
+              // Exports exactly what the cards show, under the same labels and the
+              // same scope, so a spreadsheet handed on can't imply org-wide figures
+              // when it holds one employee's.
+              onClick={() => downloadCsv(`dashboard-${mine ? 'my' : 'organization'}-snapshot`, ['Metric', 'Value'], [
+                ['Scope', mine ? 'My data only' : 'All employees'],
+                [card('Total Leads'), s?.totalLeads ?? 0],
+                ...(mine ? [] : [['Unassigned Leads', s?.unassignedLeads ?? 0] as [string, number]]),
+                [card('Assigned Leads'), s?.assignedLeads ?? 0],
+                [card('Contacted Leads'), s?.contactedLeads ?? 0],
+                [card('Balance Leads'), s?.balanceLeads ?? 0],
+                ['Progress (Contacted / Assigned)', `${s?.progressPct ?? 0}%`],
+                [card('Follow-up Leads'), s?.followUpLeads ?? 0],
+                [card('Converted Leads'), s?.convertedLeads ?? 0],
+                // Named to match the sidebar and the module it links to. The
+                // underlying metric is unchanged — still leads with status
+                // `closed`; only what we call them moved on.
+                [card('Onboarding Leads'), s?.closedLeads ?? 0],
+                ...(mine ? [] : [['Avg Leads / Employee', s?.avgLeadsPerEmployee ?? 0] as [string, number]]),
+                [mine ? 'My Total Calls' : 'Total Calls Made', s?.totalCalls ?? 0],
+                [card('Connected Calls'), s?.connectedCalls ?? 0],
+                [card('Missed Calls'), s?.missedCalls ?? 0],
+                [card('Scheduled Calls'), s?.scheduledCalls ?? 0],
+                [card('Callback Calls'), s?.callbackCalls ?? 0],
+                ['Conversion Rate', `${s?.conversionPct ?? 0}%`],
+                ['Planned Leads', s?.plannedLeads ?? 0],
+                ['Progress to Target', `${s?.targetProgressPct ?? 0}%`],
+                ['Open Tasks', openTasks.length],
+                ['Upcoming Follow-Ups', followups.length],
+                // "Leads Added Today" used to be exported here from the widget's
+                // rows. That query asks for `pageSize: WIDGET_ROWS`, so the figure
+                // could never exceed 10 — a spreadsheet reporting 10 on a day that
+                // added two hundred. A capped list is fine to look at and not fine
+                // to count, and there is no card behind this one to take the real
+                // total from.
+              ])}
+              className="inline-flex items-center gap-2 rounded-md border bg-card px-[15px] py-[9px] text-[12.5px] font-semibold hover:bg-muted"
+            >
+              <Upload className="h-4 w-4" /> Export
+            </button>
+          )}
           <Link href="/calling" className="inline-flex items-center gap-2 rounded-md bg-primary px-[15px] py-[9px] text-[12.5px] font-semibold text-primary-foreground shadow-sm hover:opacity-90">
             <PhoneCall className="h-4 w-4" /> Start calling
           </Link>

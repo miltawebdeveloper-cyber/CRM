@@ -15,6 +15,7 @@ import { PageHead, Avatar } from '@/components/page-head';
 import { DateFilter, FilterSelect, SearchInput, optionsFrom } from '@/components/filter-controls';
 import { DataTable, useColumnPrefs, type ColumnDef } from '@/components/data-table';
 import { downloadCsv, downloadXlsx } from '@/lib/export';
+import { allowDownload, useCanExport } from '@/lib/export-access';
 import { EMPTY_DATE_FILTER, type DateFilterValue } from '@/lib/date-filters';
 import { usePersistedState } from '@/lib/use-persisted-state';
 import { pushToast } from '@/lib/toast';
@@ -115,6 +116,7 @@ export default function ClosedLeadsPage() {
   });
   const { data: me } = useQuery({ queryKey: ['me'], queryFn: async () => (await api.get('/auth/me')).data, retry: false });
   const canManage = me?.role === 'admin' || me?.role === 'team_leader';
+  const exportAllowed = useCanExport();
 
   const EXPORT_HEADERS = [
     'Lead ID',
@@ -230,6 +232,9 @@ export default function ClosedLeadsPage() {
   // rather than only the chunks that happen to have been scrolled into view.
   const [exporting, setExporting] = useState(false);
   const runExport = async (write: (rows: (string | number)[][]) => void) => {
+    // Before the read, not only in the file helper: refusing after it would
+    // already have pulled the leads into the browser.
+    if (!allowDownload()) return;
     setExporting(true);
     try {
       const all = await leadsApi.page({ ...listQuery, page: 1, limit: EXPORT_LIMIT });
@@ -245,22 +250,27 @@ export default function ClosedLeadsPage() {
   return (
     <div>
       <PageHead>
-        {/* Secondary actions as compact icons (name on hover, focus or tap); the page's main action keeps its text. See components/icon-action. */}
-        <IconAction
-          size="md"
-          icon={exporting ? Loader2 : FileDown}
-          busy={exporting}
-          label={exporting ? 'Preparing export…' : 'Export CSV'}
-          disabled={total === 0 || exporting}
-          onClick={() => runExport((rows) => downloadCsv('onboarding-leads', EXPORT_HEADERS, rows))}
-        />
-        <IconAction
-          size="md"
-          icon={FileSpreadsheet}
-          label="Export Excel"
-          disabled={total === 0 || exporting}
-          onClick={() => runExport((rows) => downloadXlsx('onboarding-leads', EXPORT_HEADERS, rows))}
-        />
+        {/* Secondary actions as compact icons (name on hover, focus or tap); the page's main action keeps its text. See components/icon-action.
+            Managers only — see export-access. */}
+        {exportAllowed && (
+          <>
+            <IconAction
+              size="md"
+              icon={exporting ? Loader2 : FileDown}
+              busy={exporting}
+              label={exporting ? 'Preparing export…' : 'Export CSV'}
+              disabled={total === 0 || exporting}
+              onClick={() => runExport((rows) => downloadCsv('onboarding-leads', EXPORT_HEADERS, rows))}
+            />
+            <IconAction
+              size="md"
+              icon={FileSpreadsheet}
+              label="Export Excel"
+              disabled={total === 0 || exporting}
+              onClick={() => runExport((rows) => downloadXlsx('onboarding-leads', EXPORT_HEADERS, rows))}
+            />
+          </>
+        )}
       </PageHead>
 
       {/* Filter bar — one row from `lg` up; see the note on Lead Management's. */}

@@ -513,9 +513,10 @@ export class ListLeadsQueryDto {
    * Max rows to return. The list used to be capped at a hardcoded 100, which
    * silently truncated Lead Management — you could never see, let alone
    * select-all and bulk-assign, a book bigger than 100 leads. Still bounded so a
-   * caller can't ask for an unlimited scan.
+   * caller can't ask for an unlimited scan. An employee gets at most 100 a
+   * request whatever they ask for (LeadsService.findAll, RESTRICTED_PAGE_SIZE).
    */
-  @ApiPropertyOptional({ description: 'Max rows to return (default 1000, max 5000)' })
+  @ApiPropertyOptional({ description: 'Max rows to return (default 50, max 5000; employees at most 100)' })
   @IsOptional()
   @Transform(({ value }) => (value === undefined || value === '' ? undefined : Number(value)))
   @IsInt()

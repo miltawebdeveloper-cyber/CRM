@@ -19,3 +19,12 @@ describe('Recently deleted in the nav', () => {
     expect(hrefs).not.toContain('/lead-library/deleted');
   });
 });
+
+describe('Sales Pipeline', () => {
+  // It reads up to 1,000 leads at once; the API gives an employee 100 a request.
+  it('is for managers only', () => {
+    expect(canAccessPath('/pipeline', 'admin')).toBe(true);
+    expect(canAccessPath('/pipeline', 'team_leader')).toBe(true);
+    expect(canAccessPath('/pipeline', 'employee')).toBe(false);
+  });
+});

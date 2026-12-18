@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Upload } from 'lucide-react';
 import { productivityApi, type DailySummaryRow } from '@/lib/crm';
 import { DataTable, type ColumnDef } from '@/components/data-table';
+import { allowDownload } from '@/lib/export-access';
 
 function toCsv(rows: DailySummaryRow[]): string {
   const header = 'Caller,Calls Made,Daily Target,Connected,Callbacks,Deals';
@@ -20,6 +21,8 @@ export default function CallSummaryPage() {
   });
 
   function exportCsv() {
+    // A manager-only page, but its own file writer: same backstop as lib/export.
+    if (!allowDownload()) return;
     const blob = new Blob([toCsv(rows)], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

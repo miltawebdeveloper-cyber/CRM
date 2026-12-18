@@ -12,12 +12,14 @@ import { DateFilter, SearchInput } from '@/components/filter-controls';
 import { DataTable, type ColumnDef } from '@/components/data-table';
 import { KpiCard, KpiGrid } from '@/components/dashboard/kpi-card';
 import { downloadCsv } from '@/lib/export';
+import { useCanExport } from '@/lib/export-access';
 import { inDateBounds, EMPTY_DATE_FILTER, type DateFilterValue } from '@/lib/date-filters';
 import { leadOrViewer, zoneNote } from '@/lib/timezone';
 
 export default function ActivityPage() {
   const { data: allActivities = [] } = useQuery({ queryKey: ['activities'], queryFn: activitiesApi.list, retry: false });
   const { outcome, label: outcomeLabel } = useOutcomeLabels();
+  const exportAllowed = useCanExport();
   const [dateRange, setDateRange] = useState<DateFilterValue>(EMPTY_DATE_FILTER);
   const [q, setQ] = useState('');
 
@@ -69,22 +71,25 @@ export default function ActivityPage() {
       <PageHead>
         <SearchInput value={q} onChange={setQ} placeholder="Search lead, user, outcome…" className="min-w-[220px]" />
         <DateFilter value={dateRange} onChange={setDateRange} iconOnly />
-        {/* Secondary actions as compact icons (name on hover, focus or tap); the page's main action keeps its text. See components/icon-action. */}
-        <IconAction
-          size="md"
-          icon={FileDown}
-          label="Export CSV"
-          onClick={() =>
-            downloadCsv(
-              'activity-log',
-              ['Time', 'Lead', 'By', 'Action', 'Outcome'],
-              // Outcome resolved the same way the column resolves it, so the
-              // export can't print a slug the screen never showed.
-              activities.map((a) => [leadOrViewer(a.createdAt, a.lead), a.lead?.businessName ?? '', a.user?.name ?? '', a.action, outcomeLabel(a.newValue)]),
-            )
-          }
-          disabled={activities.length === 0}
-        />
+        {/* Secondary actions as compact icons (name on hover, focus or tap); the page's main action keeps its text. See components/icon-action.
+            Managers only — see export-access. */}
+        {exportAllowed && (
+          <IconAction
+            size="md"
+            icon={FileDown}
+            label="Export CSV"
+            onClick={() =>
+              downloadCsv(
+                'activity-log',
+                ['Time', 'Lead', 'By', 'Action', 'Outcome'],
+                // Outcome resolved the same way the column resolves it, so the
+                // export can't print a slug the screen never showed.
+                activities.map((a) => [leadOrViewer(a.createdAt, a.lead), a.lead?.businessName ?? '', a.user?.name ?? '', a.action, outcomeLabel(a.newValue)]),
+              )
+            }
+            disabled={activities.length === 0}
+          />
+        )}
       </PageHead>
 
       {/* Summary cards come from the shared KpiCard, like every other module. This

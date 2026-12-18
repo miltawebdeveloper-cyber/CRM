@@ -1,6 +1,8 @@
 // Client-side export helpers — CSV / Excel download + print-to-PDF.
+// Each one refuses for a role that may not export (see export-access).
 
 import { formatDateTime } from '@/lib/display-settings';
+import { allowDownload } from '@/lib/export-access';
 
 /**
  * Download rows as a real .xlsx workbook (opens natively in Excel).
@@ -23,6 +25,7 @@ export async function downloadXlsx(
   rows: (string | number | null | undefined)[][],
   sheetName = 'Sheet1',
 ) {
+  if (!allowDownload()) return;
   const XLSX = await import('xlsx');
   const ws = XLSX.utils.aoa_to_sheet([headers, ...rows.map((r) => r.map((c) => c ?? ''))]);
   const wb = XLSX.utils.book_new();
@@ -54,6 +57,7 @@ function csvCell(v: unknown): string {
 
 /** Download an array of objects as a CSV file (opens cleanly in Excel). */
 export function downloadCsv(filename: string, headers: string[], rows: (string | number | null | undefined)[][]) {
+  if (!allowDownload()) return;
   const csv = [headers.map(csvCell).join(','), ...rows.map((r) => r.map(csvCell).join(','))].join('\r\n');
   const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
@@ -68,6 +72,7 @@ export function downloadCsv(filename: string, headers: string[], rows: (string |
 
 /** Open a print window with a simple table so the user can "Save as PDF". */
 export function printTable(title: string, headers: string[], rows: (string | number | null | undefined)[][]) {
+  if (!allowDownload()) return;
   const w = window.open('', '_blank', 'width=900,height=700');
   if (!w) return;
   const esc = (s: unknown) => String(s ?? '').replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]!));

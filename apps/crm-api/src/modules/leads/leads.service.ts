@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { AssignmentType, LeadStatus, Role, Prisma } from '@crm/database';
 import {
   allTimezoneCodes,
@@ -15,6 +15,7 @@ import {
   zoneMatchesCountry,
 } from '../../common/timezone.js';
 import { DUE_WINDOW_MS } from '../callbacks/callback-status.js';
+import { canExport } from '../../common/export-access.js';
 
 /**
  * A date or date-and-time typed for a lead, as an instant on the LEAD'S clock.
@@ -82,6 +83,14 @@ export function sameDayConfirmError(leads: { id: string; leadId: string; assigne
 /** Rows a page holds when the caller doesn't say. Enough to fill a screen and
  *  scroll a little; small enough that opening the module is one small response. */
 const DEFAULT_PAGE_SIZE = 50;
+
+/**
+ * Most leads one request returns to a role that may not export — an employee.
+ * Their screens read 50 at a time at most (the grid's chunk); this leaves room
+ * above that and nothing like the 5,000 a manager's export reads per request.
+ * See `findAll`.
+ */
+export const RESTRICTED_PAGE_SIZE = 100;
 
 /**
  * Transaction ceiling for the bulk writes — archive, restore, delete, assign,
@@ -1864,6 +1873,20 @@ export class LeadsService {
   }
 
   async findAll(query: ListLeadsQueryDto, user?: { id: string; role: Role }) {
+    // ── Bulk reads are a manager's tool ──
+    //
+    // An employee's export buttons are hidden, but the export only ever read
+    // this list — 5,000 leads a request — so hiding them stopped nobody who
+    // could call the API. A role that may not export (common/export-access)
+    // now reads its book the way its screens do: a page at a time, at most
+    // RESTRICTED_PAGE_SIZE leads, and never the whole-book `selection` or
+    // `idsOnly` reads, which only the managers' bulk actions use. No `user`
+    // means an internal caller, which keeps its limits.
+    const restricted = !!user && !canExport(user.role);
+    if (restricted && (query.selection || query.idsOnly)) {
+      throw new ForbiddenException('Reading the whole lead list at once is for managers only');
+    }
+
     const { where, ranged } = await this.listWhere(query, user);
 
     // ── Default ordering: the order the leads arrived in ──
@@ -1928,7 +1951,10 @@ export class LeadsService {
       return { rows, total: rows.length, page: 1, pageSize: rows.length };
     }
 
-    const pageSize = query.pageSize ?? query.limit ?? DEFAULT_PAGE_SIZE;
+    const requested = query.pageSize ?? query.limit ?? DEFAULT_PAGE_SIZE;
+    // Trimmed rather than refused: the response's `pageSize` and `total` say
+    // what was returned, so a caller can tell a short page from a short book.
+    const pageSize = restricted ? Math.min(requested, RESTRICTED_PAGE_SIZE) : requested;
     const page = Math.max(1, query.page ?? 1);
 
     // Count and page in one round trip. The count is what lets the grid show a
